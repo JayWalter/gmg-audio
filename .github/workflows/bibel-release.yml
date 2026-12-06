@@ -1,0 +1,34 @@
+name: Hörbibel veröffentlichen
+on:
+  push:
+    branches: ['transfer-*']
+permissions:
+  contents: write
+concurrency:
+  group: bibel-release
+  cancel-in-progress: false
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Dateien in Release bibel-luther1912 hochladen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          gh release view bibel-luther1912 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create bibel-luther1912 -R "$GITHUB_REPOSITORY" --title "Hörbibel Lutherbibel 1912 (Christoph)" \
+              --notes "Lutherbibel 1912, gesprochen von de-DE-ChristophNeural (Microsoft Azure). Ein ZIP pro Buch: MP3 pro Kapitel + Verszeiten."
+          for f in transfer/*; do
+            [ -f "$f" ] || continue
+            for i in 1 2 3 4 5; do
+              gh release upload bibel-luther1912 "$f" --clobber -R "$GITHUB_REPOSITORY" && break
+              echo "Wiederhole $f"; sleep $((i*20))
+            done
+            sleep 3
+          done
+      - name: Transfer-Zweig löschen
+        run: git push origin --delete "${{ github.ref_name }}"
