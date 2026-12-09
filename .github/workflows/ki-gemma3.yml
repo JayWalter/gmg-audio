@@ -1,0 +1,40 @@
+name: KI Gemma 3 1B bei GitHub ablegen
+# Lädt die (lizenzpflichtige) Datei mit dem Hugging-Face-Token aus den Secrets (HF_TOKEN),
+# prüft die Prüfsumme und legt sie mit dem Gemma-Lizenzhinweis als Release ab.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ablegen:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      FILE: Gemma3-1B-IT_multi-prefill-seq_q4_ekv4096.litertlm
+      SHA: 1325ae366d31950f137c9c357b9fa89448b176d76998180c08ceaca78bba98be
+      TAG: ki-gemma3-1b
+    steps:
+      - uses: actions/checkout@v4
+      - name: Token vorhanden?
+        run: |
+          if [ -z "$HF_TOKEN" ]; then echo "::error::Secret HF_TOKEN fehlt"; exit 1; fi
+      - name: Herunterladen
+        run: |
+          curl -fL --retry 3 -H "Authorization: Bearer $HF_TOKEN" -o "$FILE" \
+            "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/d448835d84411a08f577e25f3afebe528402d73b/$FILE"
+          ls -la "$FILE"
+          echo "$SHA  $FILE" | sha256sum -c -
+      - name: Lizenzhinweis
+        run: |
+          cat > GEMMA-HINWEIS.txt <<'T'
+          Gemma 3 1B (instruction-tuned), LiteRT-LM-Fassung von litert-community/Gemma3-1B-IT.
+          Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms
+          Verwendung in der App „Gespräche mit Gott“ (AAI-Studios) unverändert, nur zum Herunterladen abgelegt.
+          T
+      - name: Als Release ablegen
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Gesprächs-KI klein: Gemma 3 1B" \
+            --notes "Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms"
+          gh release upload "$TAG" "$FILE" GEMMA-HINWEIS.txt --clobber
+          gh release view "$TAG" --json assets -q '.assets[]|.name+" "+(.size|tostring)'
