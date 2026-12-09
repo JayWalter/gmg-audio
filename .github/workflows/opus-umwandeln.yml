@@ -1,5 +1,7 @@
-name: Audio nach Opus 16 kbit/s umwandeln (mit Sicherung)
+name: Audio nach Opus umwandeln (mit Sicherung)
 
+# Start: Zweig „opus-<kbit>“ pushen (z. B. opus-10). Ergebnis: Ordner de<kbit>/ und
+# Release bibel-luther1912-opus<kbit>. Ältere Stufen bleiben als Sicherung liegen.
 # Start: Zweig „opus-*“ pushen. Erst werden die Originale gesichert, dann umgewandelt.
 # Die MP3-Originale bleiben unverändert liegen (Release bibel-luther1912, Ordner de/).
 on:
@@ -7,6 +9,8 @@ on:
     branches: ['opus-*']
 permissions:
   contents: write
+env:
+  BR: ${{ github.ref_name }}
 concurrency:
   group: opus-umwandeln
   cancel-in-progress: false
@@ -19,6 +23,10 @@ jobs:
         with:
           ref: main
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Bitrate aus dem Zweig
+        run: |
+          k=$(echo "$BR" | sed -E 's/^opus-([0-9]+).*/\1/'); case "$k" in ''|*[!0-9]*) k=16;; esac
+          echo "K=$k" >> "$GITHUB_ENV"; echo "Opus $k kbit/s"
       - name: Sicherung Andachten / Spuren Gottes (MP3-Originale)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -34,19 +42,19 @@ jobs:
           for i in 1 2 3 4 5; do gh release upload studio-de-mp3-sicherung studio-de-mp3.zip -R "$GITHUB_REPOSITORY" --clobber && break; sleep $((20*i)); done
           echo "Gesichert: $n Dateien"
           rm studio-de-mp3.zip
-      - name: Umwandeln nach Opus 16 kbit/s (WebM)
+      - name: Umwandeln nach Opus (WebM)
         run: |
           set -e
-          mkdir -p de16
-          ls de/*.mp3 | xargs -P 4 -I{} sh -c 'f="{}"; b=$(basename "$f" .mp3); ffmpeg -loglevel error -y -i "$f" -c:a libopus -b:a 16k -application voip -ac 1 "de16/$b.webm"'
-          a=$(ls de/*.mp3 | wc -l); b=$(ls de16/*.webm | wc -l)
+          mkdir -p de$K; export K
+          ls de/*.mp3 | xargs -P 4 -I{} sh -c 'f="{}"; b=$(basename "$f" .mp3); ffmpeg -loglevel error -y -i "$f" -c:a libopus -b:a ${K}k -application voip -ac 1 "de$K/$b.webm"'
+          a=$(ls de/*.mp3 | wc -l); b=$(ls de$K/*.webm | wc -l)
           echo "MP3: $a  Opus: $b"; [ "$a" -eq "$b" ]
-          du -sh de de16
-      - name: Ordner de16 speichern
+          du -sh de de$K
+      - name: Ordner speichern
         run: |
           git config user.name "github-actions"; git config user.email "actions@github.com"
-          git add de16
-          git commit -qm "Studio-Aufnahmen als Opus 16 kbit/s (de16/)" || true
+          git add de$K
+          git commit -qm "Studio-Aufnahmen als Opus $K kbit/s (de$K/)" || true
           for i in 1 2 3; do git pull -q --rebase origin main && git push origin HEAD:main && break; sleep 10; done
 
   bibel:
@@ -57,14 +65,18 @@ jobs:
         with:
           ref: main
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Bitrate aus dem Zweig
+        run: |
+          k=$(echo "$BR" | sed -E 's/^opus-([0-9]+).*/\1/'); case "$k" in ''|*[!0-9]*) k=16;; esac
+          echo "K=$k" >> "$GITHUB_ENV"; echo "Opus $k kbit/s"
       - name: Release anlegen
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view bibel-luther1912-opus16 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
-            gh release create bibel-luther1912-opus16 -R "$GITHUB_REPOSITORY" --prerelease \
-              --title "Hörbibel Lutherbibel 1912 (Christoph) – Opus 16 kbit/s" \
-              --notes "Wie bibel-luther1912, aber als Opus 16 kbit/s (WebM). Ein ZIP pro Buch: Kapitel + Verszeiten."
+          gh release view bibel-luther1912-opus$K -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create bibel-luther1912-opus$K -R "$GITHUB_REPOSITORY" --prerelease \
+              --title "Hörbibel Lutherbibel 1912 (Christoph) – Opus $K kbit/s" \
+              --notes "Wie bibel-luther1912, aber als Opus $K kbit/s (WebM). Ein ZIP pro Buch: Kapitel + Verszeiten."
       - name: Bücher umwandeln und hochladen
         env:
           GH_TOKEN: ${{ github.token }}
@@ -77,22 +89,22 @@ jobs:
               gh release download bibel-luther1912 -R "$GITHUB_REPOSITORY" -p "buch-$b.zip" && unzip -q "buch-$b.zip" && break
               sleep $((10*i))
             done
-            ls "$b"/*.mp3 | xargs -P 4 -I{} sh -c 'f="{}"; ffmpeg -loglevel error -y -i "$f" -c:a libopus -b:a 16k -application voip -ac 1 "${f%.mp3}.webm" && rm "$f"'
+            export K; ls "$b"/*.mp3 | xargs -P 4 -I{} sh -c 'f="{}"; ffmpeg -loglevel error -y -i "$f" -c:a libopus -b:a ${K}k -application voip -ac 1 "${f%.mp3}.webm" && rm "$f"'
             [ "$(ls "$b"/*.mp3 2>/dev/null | wc -l)" -eq 0 ]
             zip -q -r "../buch-$b.zip" "$b"
             cd ..
-            for i in 1 2 3 4 5; do gh release upload bibel-luther1912-opus16 "buch-$b.zip" -R "$GITHUB_REPOSITORY" --clobber && break; sleep $((20*i)); done
+            for i in 1 2 3 4 5; do gh release upload bibel-luther1912-opus$K "buch-$b.zip" -R "$GITHUB_REPOSITORY" --clobber && break; sleep $((20*i)); done
             s=$(stat -c %s "buch-$b.zip")
             python3 -c "import json,sys;d=json.load(open('sizes.json'));d[str(int('$b'))]=$s;json.dump(d,open('sizes.json','w'))"
             echo "Buch $b: $s Bytes"
             rm "buch-$b.zip"
           done
-          python3 -c "import json;d=json.load(open('sizes.json'));json.dump({'bible':'luther1912','format':'opus16-webm','books':d},open('bibel-opus16.json','w'),indent=0);print(sum(d.values())/1e6,'MB',len(d))"
+          python3 -c "import json;d=json.load(open('sizes.json'));json.dump({'bible':'luther1912','format':'opus$K-webm','books':d},open('bibel-opus$K.json','w'),indent=0);print(sum(d.values())/1e6,'MB',len(d))"
       - name: Liste speichern
         run: |
           git config user.name "github-actions"; git config user.email "actions@github.com"
-          git add bibel-opus16.json
-          git commit -qm "Hörbibel Opus 16 kbit/s: Größen je Buch" || true
+          git add bibel-opus$K.json
+          git commit -qm "Hörbibel Opus $K kbit/s: Größen je Buch" || true
           for i in 1 2 3; do git pull -q --rebase origin main && git push origin HEAD:main && break; sleep 10; done
       - name: Start-Zweig löschen
         if: always()
