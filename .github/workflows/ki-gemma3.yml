@@ -1,5 +1,5 @@
 name: KI Gemma 3 1B bei GitHub ablegen
-# Lädt die (lizenzpflichtige) Datei mit dem Hugging-Face-Token aus den Secrets (HF_TOKEN),
+# Lädt die (lizenzpflichtige) Datei mit dem Hugging-Face-Token aus den Secrets (GMGAPP),
 # prüft die Prüfsumme und legt sie mit dem Gemma-Lizenzhinweis als Release ab.
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_TOKEN: ${{ secrets.GMGAPP }}
       FILE: Gemma3-1B-IT_multi-prefill-seq_q4_ekv4096.litertlm
       SHA: 1325ae366d31950f137c9c357b9fa89448b176d76998180c08ceaca78bba98be
       TAG: ki-gemma3-1b
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Token vorhanden?
         run: |
-          if [ -z "$HF_TOKEN" ]; then echo "::error::Secret HF_TOKEN fehlt"; exit 1; fi
+          if [ -z "$HF_TOKEN" ]; then echo "::error::Secret GMGAPP fehlt"; exit 1; fi
       - name: Herunterladen
         run: |
           curl -fL --retry 3 -H "Authorization: Bearer $HF_TOKEN" -o "$FILE" \
